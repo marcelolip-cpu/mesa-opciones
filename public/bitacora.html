@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bitácora de opciones</title>
+<meta name="claude:search" content="Bitácora de opciones en R para vender puts cubiertos y calls cubiertos. Se carga cada operación con strike, prima y vencimiento, y la app calcula garantía, cierre al 50 %, stop de referencia y riesgo en R. Muestra resumen del mes, riesgo abierto contra el máximo y avisos de reglas. Es un diario de trading tipo journal, en tonos celeste y tinta con acento rosa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#fff,#0c3242);--mut:light-dark(#4b6874,#8fb3c0);--line:light-dark(#b9d7e2,#1b4a5b);--acc:#ff2e7e;--pos:light-dark(#08784d,#4fe0a0);--neg:light-dark(#c4173f,#ff7393);--warn:light-dark(#9a5b00,#ffc35c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--ink);color:var(--bg);padding:20px 16px 0}
+.wrap{max-width:1100px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+header h1{font-size:clamp(30px,6vw,46px);margin:0}
+header p{margin:4px 0 0;color:light-dark(#9cc4d1,#4b6874);font-size:14px}
+.pub{display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px}
+.pub input{width:22px;height:22px;accent-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;margin-top:18px;background:light-dark(#1b4a5b,#b9d7e2)}
+.kpi{background:var(--ink);padding:14px 4px 16px 0}
+.kpi b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;font-size:clamp(28px,5vw,40px);line-height:1.05}
+.kpi span{font-size:13px;color:light-dark(#9cc4d1,#4b6874)}
+.risk{margin-top:2px;padding:14px 0 18px}
+.bar{height:12px;background:light-dark(#1b4a5b,#b9d7e2);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.risk small{display:block;margin-top:6px;font-size:13px;color:light-dark(#9cc4d1,#4b6874)}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:inherit;opacity:.7;padding:0 12px;flex:none}
+nav button[aria-selected=true]{opacity:1;border-color:var(--acc);font-weight:600}
+</style>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div><h1>Bitácora de opciones</h1><p>Puts cubiertos y calls cubiertos, medidos en R</p></div>
+   <label class="pub"><input type="checkbox" id="pubMode"> Modo público (oculta los dólares)</label>
+  </div>
+  <div class="kpis">
+   <div class="kpi"><b id="kMes">—</b><span id="kMesL">R cerrado este mes</span></div>
+   <div class="kpi"><b id="kTot">—</b><span>R cerrado total</span></div>
+   <div class="kpi"><b id="kOpen">—</b><span>R abierto ahora</span></div>
+   <div class="kpi"><b id="kWin">—</b><span>Operaciones ganadoras</span></div>
+  </div>
+  <div class="risk">
+   <div class="bar"><i id="rBar" style="width:0"></i></div>
+   <small id="rTxt">Riesgo hasta el stop: —</small>
+  </div>
+  <nav role="tablist">
+   <button role="tab" data-t="abiertas" aria-selected="true">Abiertas</button>
+   <button role="tab" data-t="nueva" aria-selected="false">Nueva operación</button>
+   <button role="tab" data-t="cerradas" aria-selected="false">Cerradas</button>
+   <button role="tab" data-t="ajustes" aria-selected="false">Ajustes</button>
+  </nav>
+ </div>
+</header>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+section[hidden]{display:none}
+#st{font-size:13px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px}
+.op{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.op h2{font-size:24px;margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.op h2 .num{font-size:24px}
+.sub{font-size:14px;color:var(--mut);margin:2px 0 12px}
+.rows{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:14px}
+.rows div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.prog{margin:14px 0 6px;height:10px;background:var(--line);border-radius:5px;position:relative}
+.prog i{position:absolute;inset:0 auto 0 0;background:var(--pos);border-radius:5px}
+.prog s{position:absolute;top:-4px;bottom:-4px;left:50%;width:2px;background:var(--ink)}
+.prog.bad i{background:var(--neg)}
+.cap{font-size:13px;color:var(--mut);display:flex;justify-content:space-between}
+.warns{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.warns li{padding:6px 10px;border-radius:8px;margin-top:6px;background:light-dark(#fff1f6,#3a1427);color:var(--neg)}
+.warns li.ok{background:light-dark(#e6f7ef,#0f3a2b);color:var(--pos)}
+.warns li.w{background:light-dark(#fff6e3,#3a2c0f);color:var(--warn)}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.act input{width:96px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px}
+.nota{font-size:13px;color:var(--mut);margin-top:10px;white-space:pre-wrap}
+.empty{padding:30px;text-align:center;color:var(--mut);background:var(--card);border-radius:14px;border:1px dashed var(--line)}
+</style>
+<main>
+<p id="st" class="mut">Cargando…</p>
+
+<section id="s-abiertas"><div class="grid" id="openList"></div></section>
+
+<style>
+form{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){form{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:16px;margin:0}
+legend{font-family:"Space Grotesk",Inter,sans-serif;font-size:18px;padding:0 6px}
+.fs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+label.f{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:4px}
+label.f input,label.f select,textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+textarea{width:100%;padding:10px;min-height:80px}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.chk input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--acc)}
+#prev{position:sticky;top:12px;align-self:start}
+#prev .big{font-family:"Space Grotesk",Inter,sans-serif;font-size:34px;line-height:1.05;margin:4px 0 12px}
+</style>
+<section id="s-nueva" hidden>
+<form id="fNew" autocomplete="off">
+ <div style="display:grid;gap:16px">
+  <fieldset><legend>La operación</legend>
+   <div class="fs">
+    <label class="f">Ticker<input id="fTk" required placeholder="SOXL" style="text-transform:uppercase"></label>
+    <label class="f">Tipo<select id="fTipo"><option value="CSP">Put cubierto (CSP)</option><option value="CC">Call cubierto (CC)</option></select></label>
+    <label class="f">Sector o driver<input id="fDrv" placeholder="Semis, bitcoin…"></label>
+    <label class="f">Fecha de venta<input id="fF" type="date"></label>
+    <label class="f">Vencimiento<input id="fVen" type="date" required></label>
+    <label class="f">Strike<input id="fK" type="number" step="0.5" min="0" required inputmode="decimal"></label>
+    <label class="f">Contratos<input id="fN" type="number" min="1" step="1" value="1" required></label>
+    <label class="f">Prima cobrada<input id="fPr" type="number" step="0.01" min="0" required inputmode="decimal"></label>
+    <label class="f">Precio del subyacente<input id="fSub" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label class="f">Delta<input id="fDel" type="number" step="0.01" min="0" max="1" inputmode="decimal" placeholder="0,15"></label>
+    <label class="f">EMA200 diaria<select id="fEma"><option value="sube">Subiendo</option><option value="baja">Bajando</option></select></label>
+   </div>
+  </fieldset>
+  <fieldset><legend>Filtro de 7 pasos</legend>
+   <div id="chks"></div>
+  </fieldset>
+  <fieldset><legend>Nota</legend><textarea id="fNota" placeholder="Por qué entré, contexto del día, plan si se da vuelta"></textarea></fieldset>
+ </div>
+ <fieldset id="prev"><legend>Antes de mandar la orden</legend><div id="pv"></div>
+  <button class="pri" type="submit" style="width:100%;margin-top:14px">Guardar operación</button>
+ </fieldset>
+</form>
+</section>
+
+<style>
+.months{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.months div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
+.months b{font-family:"Space Grotesk",Inter,sans-serif;font-size:20px;display:block}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:14px}
+th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td.n{font-variant-numeric:tabular-nums}
+</style>
+<section id="s-cerradas" hidden>
+ <div class="months" id="months"></div>
+ <table class="stack"><thead><tr><th>Ticker</th><th>Opción</th><th>Abierta</th><th>Cerrada</th><th>Prima → salida</th><th>Resultado</th><th>Días</th><th></th></tr></thead><tbody id="closedList"></tbody></table>
+</section>
+
+<style>
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.set p{font-size:14px;color:var(--mut)}
+</style>
+<section id="s-ajustes" hidden>
+ <div class="set">
+  <fieldset><legend>Reglas de riesgo</legend>
+   <div class="fs">
+    <label class="f">Valor de 1R (USD)<input id="cR" type="number" min="1" step="1"></label>
+    <label class="f">Riesgo abierto máximo (R)<input id="cMax" type="number" min="1" step="0.5"></label>
+    <label class="f">Garantía máxima por operación (USD)<input id="cG" type="number" min="100" step="100"></label>
+   </div>
+   <button class="pri" id="cSave" type="button" style="margin-top:14px">Guardar reglas</button>
+  </fieldset>
+  <fieldset><legend>Resumen para redes</legend>
+   <p>Solo R y porcentajes: sin dólares, sin tamaño de cuenta y sin posiciones abiertas.</p>
+   <textarea id="social" readonly></textarea>
+   <button id="cpSocial" type="button" style="margin-top:8px">Copiar resumen</button>
+  </fieldset>
+  <fieldset><legend>Copia de seguridad</legend>
+   <p>Copiá todas las operaciones como texto, o pegá una copia para restaurarlas.</p>
+   <button id="cpJson" type="button">Copiar todo</button>
+   <textarea id="imp" placeholder="Pegá acá una copia y tocá Importar" style="margin-top:10px"></textarea>
+   <button id="doImp" type="button" style="margin-top:8px">Importar</button>
+  </fieldset>
+ </div>
+</section>
+
+<p class="mut" style="font-size:13px;margin-top:28px"><b>Taller de Opciones</b> · versión de prueba gratuita. Contenido educativo, no es recomendación. El cierre al 50 % y el stop al 200 % de la prima son reglas del usuario, no consejos.</p>
+</main>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:420px;width:calc(100% - 32px)}
+dialog::backdrop{background:#06222eaa}
+dialog h2{font-size:22px;margin:0 0 10px}
+dialog .act{justify-content:flex-end}
+</style>
+<dialog id="dlg"><form method="dialog" id="dForm"><h2 id="dT"></h2><div id="dB"></div><div class="act"><button value="no" type="submit">Cancelar</button><button class="pri" value="ok" type="submit" id="dOk">Confirmar</button></div></form></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const LS='taller-bitacora-v1';
+const STEPS=['EMA200 diaria subiendo y precio encima','RSI diario menor a 40, en día rojo','Sin balances ni eventos antes del vencimiento','¿Me quedaría con la acción a ese precio?','Delta 0,15–0,20 y strike debajo de la EMA200','Prima ≥ 1,5–2 % a 30–45 días, spread ajustado','Garantía dentro del máximo, otro sector y otro driver'];
+let ops=[],cfg={R:25,maxR:3,maxG:5000,pub:false},db=null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const pd=s=>{const[a,b,c]=String(s).split('-').map(Number);return new Date(a,b-1,c)};
+const days=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const fd=s=>s?pd(s).toLocaleDateString('es-AR',{day:'2-digit',month:'short',year:'2-digit'}):'—';
+const nf=(x,d=2)=>Number(x).toLocaleString('es-AR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const r2=x=>Math.round(x*100)/100;
+const usd=x=>cfg.pub?'oculto':'$'+nf(x,0);
+const Rs=x=>(x>0.004?'+':'')+nf(x,2)+'R';
+const cls=x=>x>0.004?'pos':x<-0.004?'neg':'';
+const num=v=>v===''||v==null||isNaN(+v)?null:+v;
+
+function calc(o){
+ const gar=o.tipo==='CSP'?o.k*100*o.n:0, cred=o.pr*100*o.n;
+ const dur=Math.max(1,days(o.f||today(),o.ven));
+ return {gar,cred,gtc:r2(o.pr/2),stop:r2(o.pr*2),riskR:cred/cfg.R,
+  dist:o.sub?(o.k/o.sub-1)*100:null,pp:o.pr/o.k*100,anual:o.pr/o.k*100*365/dur,dte:days(today(),o.ven)};
+}
+const openR=o=>(o.pr-(o.act??o.pr))*100*o.n/cfg.R;
+const closedR=o=>(o.pr-o.ps)*100*o.n/cfg.R;
+const open=()=>ops.filter(o=>o.est==='abierta');
+const closed=()=>ops.filter(o=>o.est!=='abierta').sort((a,b)=>(b.fs||'').localeCompare(a.fs||''));
+
+function rules(o,isNew){
+ const c=calc(o),w=[];
+ if(o.tipo==='CSP'&&c.gar>cfg.maxG)w.push(['','Garantía '+usd(c.gar)+' supera el máximo de '+usd(cfg.maxG)]);
+ if(o.ema==='baja'){
+  if(o.n>1)w.push(['','EMA200 bajando: la regla es 1 contrato como máximo']);
+  if(c.dist!=null&&c.dist>-35)w.push(['','EMA200 bajando: el strike tiene que estar a −35 % o más (está a '+nf(c.dist,1)+' %)']);
+ }
+ if(o.del!=null&&o.ema==='sube'&&(o.del<0.15||o.del>0.20))w.push(['w','Delta '+nf(o.del,2)+' fuera de 0,15–0,20']);
+ if(o.drv){const same=open().filter(x=>x.id!==o.id&&x.drv&&x.drv.trim().toLowerCase()===o.drv.trim().toLowerCase());
+  if(same.length)w.push(['','Mismo driver que '+same.map(x=>x.tk).join(', ')]);}
+ if(isNew){
+  const tot=open().reduce((s,x)=>s+calc(x).riskR,0)+c.riskR;
+  if(tot>cfg.maxR)w.push(['w','Con esta, el riesgo hasta el stop sería '+nf(tot,1)+'R (máximo '+nf(cfg.maxR,1)+'R)']);
+  const h=new Date().getHours();
+  if(h<16)w.push(['w','Antes de las 16:00: solo con orden límite DAY']);
+  if(c.dte<20||c.dte>50)w.push(['w','Vence en '+c.dte+' días (ideal 30–45)']);
+  if(c.pp<1.5)w.push(['w','Prima de '+nf(c.pp,1)+' %: menos de 1,5 %']);
+ } else {
+  if(o.act!=null&&o.act>=c.stop)w.push(['','Tocó el stop de referencia ('+nf(c.stop)+')']);
+  else if(o.act!=null&&o.act>=c.stop*0.85)w.push(['w','Cerca del stop de referencia ('+nf(c.stop)+')']);
+  if(o.act!=null&&o.act<=c.gtc)w.push(['ok','Llegó al 50 %: la GTC en '+nf(c.gtc)+' tendría que ejecutarse']);
+  if(c.dte<=7&&c.dte>=0)w.push(['w','Vence en '+c.dte+' días']);
+  if(c.dte<0)w.push(['','Venció: cargá cómo terminó']);
+ }
+ return w;
+}
+const wl=w=>w.length?'<ul class="warns">'+w.map(([k,t])=>'<li class="'+k+'">'+esc(t)+'</li>').join('')+'</ul>':'';
+
+function card(o){
+ const c=calc(o),r=openR(o),cap=o.act!=null?(o.pr-o.act)/o.pr*100:0;
+ const pct=Math.max(0,Math.min(100,cap)),bad=cap<0;
+ return '<article class="op" data-id="'+esc(o.id)+'"><h2><span>'+esc(o.tk)+' <span class="mut" style="font-size:16px">'+esc(o.tipo)+'</span></span><span class="num '+cls(r)+'">'+Rs(r)+'</span></h2>'+
+ '<p class="sub">'+o.n+'× '+nf(o.k,o.k%1?1:0)+(o.tipo==='CSP'?'P':'C')+' · vence '+fd(o.ven)+' ('+c.dte+' días)'+(o.drv?' · '+esc(o.drv):'')+'</p>'+
+ '<div class="rows"><div><span class="mut">Prima</span><b>'+nf(o.pr)+'</b></div><div><span class="mut">Ahora</span><b>'+(o.act!=null?nf(o.act):'—')+'</b></div>'+
+ '<div><span class="mut">Cierre 50 %</span><b>'+nf(c.gtc)+'</b></div><div><span class="mut">Stop ref.</span><b>'+nf(c.stop)+'</b></div>'+
+ '<div><span class="mut">Garantía</span><b>'+(o.tipo==='CSP'?usd(c.gar):'acciones')+'</b></div><div><span class="mut">Riesgo stop</span><b>'+nf(c.riskR,1)+'R</b></div></div>'+
+ '<div class="prog'+(bad?' bad':'')+'"><i style="width:'+(bad?Math.min(100,-cap):pct)+'%"></i><s title="50 %"></s></div>'+
+ '<div class="cap"><span>'+(bad?'En contra: '+nf(-cap,0)+' % de la prima':'Capturado: '+nf(cap,0)+' % de la prima')+'</span><span>meta 50 %</span></div>'+
+ wl(rules(o,false))+
+ '<div class="act"><input type="number" step="0.01" min="0" inputmode="decimal" aria-label="Precio actual de la opción" placeholder="Precio" id="p-'+esc(o.id)+'"><button data-a="upd">Actualizar</button><button data-a="close" class="pri">Cerrar</button><button data-a="asig">Asignada</button><button data-a="del" aria-label="Borrar">Borrar</button></div>'+
+ (o.nota?'<p class="nota">'+esc(o.nota)+'</p>':'')+'</article>';
+}
+
+function render(){
+ $('#pubMode').checked=!!cfg.pub;
+ const op=open(),cl=closed(),m=today().slice(0,7);
+ const rm=cl.filter(o=>(o.fs||'').startsWith(m)).reduce((s,o)=>s+closedR(o),0);
+ const rt=cl.reduce((s,o)=>s+closedR(o),0),ro=op.reduce((s,o)=>s+openR(o),0);
+ const wins=cl.filter(o=>closedR(o)>0).length;
+ const set=(id,v,c)=>{const e=$(id);e.textContent=v;e.style.color=c===''?'':c==='pos'?'var(--pos)':'var(--neg)'};
+ $('#kMes').textContent=Rs(rm);$('#kTot').textContent=Rs(rt);$('#kOpen').textContent=Rs(ro);
+ $('#kMesL').textContent='R cerrado en '+new Date().toLocaleDateString('es-AR',{month:'long'});
+ $('#kWin').textContent=cl.length?nf(wins/cl.length*100,0)+' %':'—';
+ const risk=op.reduce((s,o)=>s+calc(o).riskR,0),gar=op.reduce((s,o)=>s+calc(o).gar,0);
+ $('#rBar').style.width=Math.min(100,risk/cfg.maxR*100)+'%';
+ $('#rTxt').textContent='Riesgo hasta el stop: '+nf(risk,1)+'R de '+nf(cfg.maxR,1)+'R máximo · '+op.length+' abiertas · garantía en uso '+usd(gar)+(risk>cfg.maxR?' · no abrir nuevas hasta cerrar alguna':'');
+ $('#openList').innerHTML=op.length?op.sort((a,b)=>a.ven.localeCompare(b.ven)).map(card).join(''):'<div class="empty">No hay operaciones abiertas. Cargá una en "Nueva operación".</div>';
+ const byM={};cl.forEach(o=>{const k=(o.fs||'').slice(0,7);byM[k]=(byM[k]||0)+closedR(o)});
+ $('#months').innerHTML=Object.keys(byM).sort().reverse().map(k=>'<div><b class="'+cls(byM[k])+'">'+Rs(byM[k])+'</b>'+(k?pd(k+'-01').toLocaleDateString('es-AR',{month:'long',year:'numeric'}):'sin fecha')+'</div>').join('');
+ $('#closedList').innerHTML=cl.length?cl.map(o=>{const r=closedR(o);return '<tr data-id="'+esc(o.id)+'"><td><b>'+esc(o.tk)+'</b>'+(o.est==='asignada'?' <span class="mut">asignada</span>':'')+'</td><td>'+o.n+'× '+nf(o.k,o.k%1?1:0)+(o.tipo==='CSP'?'P':'C')+' '+fd(o.ven)+'</td><td>'+fd(o.f)+'</td><td>'+fd(o.fs)+'</td><td class="n">'+nf(o.pr)+' → '+nf(o.ps)+'</td><td class="n '+cls(r)+'"><b>'+Rs(r)+'</b> ('+nf((o.pr-o.ps)/o.pr*100,0)+' %)</td><td class="n">'+(o.f&&o.fs?days(o.f,o.fs):'—')+'</td><td><button data-a="reopen">Reabrir</button></td></tr>'}).join(''):'<tr><td colspan="8" class="mut">Todavía no hay operaciones cerradas.</td></tr>';
+ social();
+}
+
+function social(){
+ const cl=closed(),m=today().slice(0,7),mc=cl.filter(o=>(o.fs||'').startsWith(m));
+ const rm=mc.reduce((s,o)=>s+closedR(o),0),w=mc.filter(o=>closedR(o)>0).length;
+ const mes=new Date().toLocaleDateString('es-AR',{month:'long'});
+ $('#social').value='Resultado de '+mes+' vendiendo opciones: '+Rs(rm)+' en '+mc.length+' operaciones cerradas ('+(mc.length?nf(w/mc.length*100,0):'0')+' % ganadoras).\n'+
+  mc.slice(0,6).map(o=>'• '+o.tk+' '+(o.tipo==='CSP'?'put':'call')+': '+Rs(closedR(o))+' ('+nf((o.pr-o.ps)/o.pr*100,0)+' % de la prima)').join('\n')+
+  '\n1R = riesgo fijo por operación. Solo publico operaciones cerradas.\nContenido educativo, no es recomendación.';
+}
+
+/* storage */
+const lsSave=()=>{try{localStorage.setItem(LS,JSON.stringify({ops,cfg}))}catch(e){}};
+async function save(o){
+ const i=ops.findIndex(x=>x.id===o.id);if(i<0)ops.push(o);else ops[i]=o;
+ render();lsSave();
+ if(db)try{await db.doc('ops/'+o.id).set(o)}catch(e){st('No se pudo guardar en la nube: queda en este dispositivo.')}
+}
+async function remove(id){
+ ops=ops.filter(x=>x.id!==id);render();lsSave();
+ if(db)try{await db.doc('ops/'+id).delete()}catch(e){}
+}
+async function saveCfg(){render();lsSave();if(db)try{await db.doc('cfg/main').set(cfg)}catch(e){}}
+const st=t=>{$('#st').textContent=t};
+
+/* tabs */
+function tab(t){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
+ document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='s-'+t);
+ if(t==='ajustes'){$('#cR').value=cfg.R;$('#cMax').value=cfg.maxR;$('#cG').value=cfg.maxG}
+ if(t==='nueva')preview();}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+/* dialog */
+function ask(title,body){return new Promise(res=>{const d=$('#dlg');$('#dT').textContent=title;$('#dB').innerHTML=body;
+ d.onclose=()=>res(d.returnValue==='ok');d.returnValue='';d.showModal();const f=$('#dB input');if(f)f.focus();})}
+
+/* card actions */
+$('#openList').addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-a]');if(!b)return;
+ const id=b.closest('.op').dataset.id,o={...ops.find(x=>x.id===id)},a=b.dataset.a;
+ const pv=num($('#p-'+CSS.escape(id)).value);
+ if(a==='upd'){if(pv==null)return $('#p-'+CSS.escape(id)).focus();o.act=pv;o.upd=today();save(o);}
+ if(a==='close'){
+  if(await ask('Cerrar '+o.tk,'<div class="fs"><label class="f">Precio de recompra<input id="dP" type="number" step="0.01" min="0" value="'+(pv??o.act??'')+'"></label><label class="f">Fecha<input id="dF" type="date" value="'+today()+'"></label></div>')){
+   const p=num($('#dP').value);if(p==null)return;o.ps=p;o.fs=$('#dF').value||today();o.est='cerrada';save(o);}
+ }
+ if(a==='asig'){
+  if(await ask(o.tk+' asignada','<p class="mut" style="font-size:14px">Se registra como cerrada a valor intrínseco: strike menos el precio de la acción al vencimiento. Después podés cargar el call cubierto.</p><div class="fs"><label class="f">Precio de la acción<input id="dP" type="number" step="0.01" min="0"></label><label class="f">Fecha<input id="dF" type="date" value="'+o.ven+'"></label></div>')){
+   const p=num($('#dP').value);if(p==null)return;o.ps=r2(Math.max(0,o.tipo==='CSP'?o.k-p:p-o.k));o.fs=$('#dF').value||o.ven;o.est='asignada';save(o);}
+ }
+ if(a==='del'){if(await ask('¿Borrar '+o.tk+'?','<p>Se borra de la bitácora. No se puede deshacer.</p>'))remove(id);}
+});
+$('#closedList').addEventListener('click',e=>{const b=e.target.closest('button[data-a=reopen]');if(!b)return;
+ const o={...ops.find(x=>x.id===b.closest('tr').dataset.id)};o.est='abierta';delete o.ps;delete o.fs;save(o);});
+
+/* new form */
+$('#chks').innerHTML=STEPS.map((s,i)=>'<label class="chk"><input type="checkbox" id="c'+(i+1)+'"><span><b>'+(i+1)+'.</b> '+esc(s)+'</span></label>').join('');
+$('#fF').value=today();
+function draft(){return {tk:$('#fTk').value.trim().toUpperCase(),tipo:$('#fTipo').value,drv:$('#fDrv').value.trim(),f:$('#fF').value||today(),ven:$('#fVen').value,
+ k:num($('#fK').value),n:num($('#fN').value)||1,pr:num($('#fPr').value),sub:num($('#fSub').value),del:num($('#fDel').value),ema:$('#fEma').value,
+ chk:STEPS.map((_,i)=>$('#c'+(i+1)).checked),nota:$('#fNota').value.trim()}}
+function preview(){
+ const o=draft();
+ if(!o.k||!o.pr||!o.ven){$('#pv').innerHTML='<p class="mut">Completá strike, prima y vencimiento para ver la garantía, el cierre al 50 %, el stop y el riesgo en R.</p>';return}
+ const c=calc(o),ok=o.chk.filter(Boolean).length;
+ $('#pv').innerHTML='<div class="big">'+nf(c.riskR,1)+'R <span class="mut" style="font-size:16px">de riesgo hasta el stop</span></div>'+
+ '<div class="rows"><div><span class="mut">Garantía</span><b>'+(o.tipo==='CSP'?usd(c.gar):'acciones')+'</b></div><div><span class="mut">Crédito</span><b>'+usd(c.cred)+'</b></div>'+
+ '<div><span class="mut">Distancia</span><b>'+(c.dist!=null?nf(c.dist,1)+' %':'—')+'</b></div><div><span class="mut">Prima</span><b>'+nf(c.pp,1)+' %</b></div>'+
+ '<div><span class="mut">Anualizada</span><b>'+nf(c.anual,0)+' %</b></div><div><span class="mut">Días</span><b>'+c.dte+'</b></div>'+
+ '<div><span class="mut">GTC 50 %</span><b>'+nf(c.gtc)+'</b></div><div><span class="mut">Stop ref.</span><b>'+nf(c.stop)+'</b></div></div>'+
+ '<p style="margin:12px 0 0;font-size:14px"><b>Filtro: '+ok+'/7</b>'+(ok<7?' <span class="neg">· faltan '+(7-ok)+' pasos</span>':' <span class="pos">· pasa</span>')+'</p>'+
+ wl(rules(o,true));
+}
+$('#fNew').addEventListener('input',preview);
+$('#fNew').addEventListener('submit',e=>{e.preventDefault();const o=draft();if(!o.tk||!o.k||!o.pr||!o.ven)return;
+ o.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);o.est='abierta';o.act=o.pr;o.upd=today();save(o);
+ $('#fNew').reset();$('#fF').value=today();$('#fN').value=1;tab('abiertas');st('Guardada: '+o.tk+'. Acordate de poner la GTC de cierre en '+nf(calc(o).gtc)+'.');});
+
+/* settings */
+$('#pubMode').onchange=e=>{cfg.pub=e.target.checked;saveCfg();preview()};
+$('#cSave').onclick=()=>{cfg.R=num($('#cR').value)||25;cfg.maxR=num($('#cMax').value)||3;cfg.maxG=num($('#cG').value)||5000;saveCfg();st('Reglas guardadas.')};
+const copy=async(t,b)=>{try{await navigator.clipboard.writeText(t);b.textContent='Copiado ✓'}catch(e){b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent=b.dataset.l,1800)};
+$('#cpSocial').dataset.l='Copiar resumen';$('#cpJson').dataset.l='Copiar todo';
+$('#cpSocial').onclick=e=>copy($('#social').value,e.target);
+$('#cpJson').onclick=e=>copy(JSON.stringify({ops,cfg}),e.target);
+$('#doImp').onclick=async()=>{try{const d=JSON.parse($('#imp').value);const list=Array.isArray(d)?d:d.ops||[];
+ if(d.cfg){cfg={...cfg,...d.cfg};await saveCfg()}for(const o of list)if(o&&o.id&&o.tk)await save(o);$('#imp').value='';st('Importadas '+list.length+' operaciones.')}catch(e){st('Ese texto no es una copia válida.')}};
+
+/* boot */
+try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d){ops=d.ops||[];cfg={...cfg,...d.cfg}}}catch(e){}
+render();st('Tus datos se guardan solo en este teléfono. Usá Ajustes → Copiar todo para hacer una copia.');
+(async()=>{
+ const t=setTimeout(()=>st('Sin conexión a la nube: se guarda solo en este dispositivo.'),10000);
+ db=null
+ if(!db){clearTimeout(t);return}
+ try{const c=await db.doc('cfg/main').get();if(c.exists)cfg={...cfg,...c.data()}}catch(e){}
+ db.collection('ops').onSnapshot(s=>{clearTimeout(t);if(s.metadata?.fromCache&&!s.docs.length)return;
+  ops=s.docs.map(d=>({...d.data()}));lsSave();render();st('Guardado en la nube · se ve igual desde el celular y la PC.')},
+  ()=>{clearTimeout(t);st('No se pudo leer la nube: se muestran los datos de este dispositivo.')});
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#fNew input,#fNew textarea,#fNew select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -1,57 +1,38 @@
-// Service worker de Mesa · Taller de opciones
-// Estrategia: cache-first para el shell de la app, con actualización en
-// segundo plano. Sin backend, sin datos remotos que cachear: la bitácora
-// vive en localStorage, no acá.
+/* Service worker mínimo: cachea el armazón de la app y la sirve sin conexión. */
+const CACHE = "mesa-v1";
+const BASE = ["/", "/index.html", "/manifest.webmanifest"];
 
-const VERSION = "mesa-v1";
-const RAIZ = [
-  "/",
-  "/index.html",
-  "/manifest.webmanifest",
-  "/icono-192.png",
-  "/icono-512.png",
-];
-
-self.addEventListener("install", (evento) => {
-  evento.waitUntil(
-    caches.open(VERSION).then((cache) => cache.addAll(RAIZ))
-  );
-  self.skipWaiting();
+self.addEventListener("install", (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
 });
 
-self.addEventListener("activate", (evento) => {
-  evento.waitUntil(
-    caches.keys().then((claves) =>
-      Promise.all(
-        claves
-          .filter((clave) => clave !== VERSION)
-          .map((clave) => caches.delete(clave))
-      )
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
+
+  // Navegación: red primero, cache si no hay conexión.
+  if (e.request.mode === "navigate") {
+    e.respondWith(fetch(e.request).catch(() => caches.match("/index.html")));
+    return;
+  }
+
+  // Recursos: cache primero, y se guarda lo nuevo a medida que aparece.
+  e.respondWith(
+    caches.match(e.request).then((hit) =>
+      hit || fetch(e.request).then((res) => {
+        if (res.ok && new URL(e.request.url).origin === self.location.origin) {
+          const copia = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copia));
+        }
+        return res;
+      })
     )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener("fetch", (evento) => {
-  // Solo GET; el resto (si algún día hay red) pasa directo.
-  if (evento.request.method !== "GET") return;
-
-  evento.respondWith(
-    caches.match(evento.request).then((enCache) => {
-      const redFetch = fetch(evento.request)
-        .then((respuesta) => {
-          // Actualiza el cache en segundo plano con la versión fresca.
-          if (respuesta && respuesta.status === 200) {
-            const copia = respuesta.clone();
-            caches.open(VERSION).then((cache) => cache.put(evento.request, copia));
-          }
-          return respuesta;
-        })
-        .catch(() => enCache); // sin red: lo que haya en cache, si hay
-
-      // Si está en cache, responde al toque y deja que la red actualice atrás.
-      // Si no está, espera la red (y cae al catch si tampoco hay red).
-      return enCache || redFetch;
-    })
   );
 });

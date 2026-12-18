@@ -234,7 +234,7 @@ const closed=()=>ops.filter(o=>o.est!=='abierta').sort((a,b)=>(b.fs||'').localeC
 function rules(o,isNew){
  const c=calc(o),w=[];
  if(o.tipo==='CSP'&&c.gar>cfg.maxG)w.push(['','Garantía '+usd(c.gar)+' supera el máximo de '+usd(cfg.maxG)]);
- if(o.ema==='baja'){
+ if(o.tipo==='CSP'&&o.ema==='baja'){
   if(o.n>1)w.push(['','EMA200 bajando: la regla es 1 contrato como máximo']);
   if(c.dist!=null&&c.dist>-35)w.push(['','EMA200 bajando: el strike tiene que estar a −35 % o más (está a '+nf(c.dist,1)+' %)']);
  }

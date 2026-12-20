@@ -135,7 +135,7 @@ textarea{width:100%;padding:10px;min-height:80px}
     <label class="f">Prima cobrada<input id="fPr" type="number" step="0.01" min="0" required inputmode="decimal"></label>
     <label class="f">Precio de la acción hoy<input id="fSub" type="number" step="0.01" min="0" inputmode="decimal"></label>
     <label class="f">Delta<input id="fDel" type="number" step="0.01" min="0" max="1" inputmode="decimal" placeholder="0,15"></label>
-    <label class="f">EMA200 diaria<select id="fEma"><option value="sube">Subiendo</option><option value="baja">Bajando</option></select></label>
+    <label class="f">EMA200 diaria<select id="fEma" required><option value="" selected disabled>Elegí…</option><option value="sube">Subiendo</option><option value="baja">Bajando</option></select></label>
    </div>
   </fieldset>
   <fieldset><legend>Filtro de 7 pasos</legend>
@@ -265,6 +265,7 @@ function rules(o,isNew){
  if(o.drv){const same=open().filter(x=>x.id!==o.id&&x.drv&&x.drv.trim().toLowerCase()===o.drv.trim().toLowerCase());
   if(same.length)w.push(['','Mismo driver que '+same.map(x=>x.tk).join(', ')]);}
  if(isNew){
+  if(o.tipo==='CSP'&&!o.ema)w.push(['w','Elegí si la EMA200 diaria sube o baja: cambia las reglas']);
   const tot=open().reduce((s,x)=>s+calc(x).riskR,0)+c.riskR;
   if(tot>cfg.maxR)w.push(['w','Con esta, el riesgo hasta el stop sería '+nf(tot,1)+'R (máximo '+nf(cfg.maxR,1)+'R)']);
   const h=new Date().getHours();
@@ -389,7 +390,7 @@ function preview(){
  wl(rules(o,true));
 }
 $('#fNew').addEventListener('input',preview);
-$('#fNew').addEventListener('submit',e=>{e.preventDefault();const o=draft();if(!o.tk||!o.k||!o.pr||!o.ven)return;
+$('#fNew').addEventListener('submit',e=>{e.preventDefault();const o=draft();if(!o.tk||!o.k||!o.pr||!o.ven)return;if(o.tipo==='CSP'&&!o.ema){$('#fEma').focus();st('Elegí si la EMA200 diaria sube o baja antes de guardar.');return}
  o.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);o.est='abierta';o.act=o.pr;o.upd=today();save(o);
  $('#fNew').reset();$('#fF').value=today();$('#fN').value=1;tab('abiertas');st('Guardada: '+o.tk+'. Acordate de poner la GTC de cierre en '+nf(calc(o).gtc)+'.');});
 

@@ -68,6 +68,7 @@ nav button[aria-selected=true]{opacity:1;border-color:var(--acc);font-weight:600
   </div>
   <nav role="tablist">
    <button role="tab" data-t="abiertas" aria-selected="true">Abiertas</button>
+   <button role="tab" data-t="cadena" aria-selected="false">Cadena</button>
    <button role="tab" data-t="nueva" aria-selected="false">Nueva operación</button>
    <button role="tab" data-t="cerradas" aria-selected="false">Cerradas</button>
    <button role="tab" data-t="ajustes" aria-selected="false">Ajustes</button>
@@ -146,6 +147,28 @@ textarea{width:100%;padding:10px;min-height:80px}
   <button class="pri" type="submit" style="width:100%;margin-top:14px">Guardar operación</button>
  </fieldset>
 </form>
+</section>
+
+<style>
+.cad-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.cad-info{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+.cad-info span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}
+#cadTbl tr.ok td{background:light-dark(#e6f7ef,#0f3a2b)}
+#cadTbl button{min-height:36px;padding:0 12px;font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--pos);color:var(--bg);margin-inline-start:6px}
+</style>
+<section id="s-cadena" hidden>
+ <div class="cad-f">
+  <label class="f">Ticker<input id="cTk" placeholder="SOXL" style="text-transform:uppercase" autocomplete="off"></label>
+  <label class="f">Vencimiento<input id="cVen" type="date"></label>
+  <label class="f">Precio de la acción<input id="cS" type="number" step="0.01" min="0" inputmode="decimal" placeholder="automático"></label>
+  <label class="f">IV % (de tu bróker)<input id="cIV" type="number" step="1" min="1" inputmode="decimal" placeholder="automática"></label>
+  <label class="f">EMA200 diaria<select id="cEma"><option value="">automática</option><option value="sube">Subiendo</option><option value="baja">Bajando</option></select></label>
+  <button class="pri" id="cGo" type="button">Calcular</button>
+ </div>
+ <div class="cad-info" id="cInfo"></div>
+ <p class="mut" style="font-size:13px;margin:6px 0 12px" id="cNota">Escribí un ticker y tocá Calcular. Las primas y los deltas son <b>estimados</b> con Black-Scholes: confirmá siempre el precio en tu bróker.</p>
+ <table class="stack" id="cadTbl"><thead><tr><th>Strike</th><th>Distancia</th><th>Delta</th><th>Prima est.</th><th>Prima %</th><th>Riesgo al stop</th><th></th></tr></thead><tbody></tbody></table>
 </section>
 
 <style>
@@ -379,6 +402,42 @@ $('#cpSocial').onclick=e=>copy($('#social').value,e.target);
 $('#cpJson').onclick=e=>copy(JSON.stringify({ops,cfg}),e.target);
 $('#doImp').onclick=async()=>{try{const d=JSON.parse($('#imp').value);const list=Array.isArray(d)?d:d.ops||[];
  if(d.cfg){cfg={...cfg,...d.cfg};await saveCfg()}for(const o of list)if(o&&o.id&&o.tk)await save(o);$('#imp').value='';st('Importadas '+list.length+' operaciones.')}catch(e){st('Ese texto no es una copia válida.')}};
+
+/* cadena calculada · la IV sube en strikes lejanos (sonrisa): factor 0,18 calibrado con cadenas reales de SOXL y HPQ */
+const Nd=x=>{const t=1/(1+0.2316419*Math.abs(x)),d=0.3989423*Math.exp(-x*x/2),q=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-q:q};
+function bsPut(S,K,T,v,r=0.04){const sT=v*Math.sqrt(T),d1=(Math.log(S/K)+(r+v*v/2)*T)/sT,d2=d1-sT;return {p:Math.max(0,K*Math.exp(-r*T)*Nd(-d2)-S*Nd(-d1)),delta:Nd(d1)-1}}
+const paso=S=>S<5?0.5:S<50?1:S<150?2.5:S<500?5:10;
+function nextVen(){const d=new Date();d.setDate(d.getDate()+35);const y=d.getFullYear(),m=d.getMonth(),f=new Date(y,m,1),tf=new Date(y,m,1+(5-f.getDay()+7)%7+14);return tf.getFullYear()+'-'+pad(tf.getMonth()+1)+'-'+pad(tf.getDate())}
+$('#cVen').value=nextVen();
+async function getJSON(u){try{const r=await fetch(u);if(!r.ok)return null;return await r.json()}catch(e){return null}}
+let cad=null;
+$('#cGo').onclick=async()=>{
+ const tk=$('#cTk').value.trim().toUpperCase();if(!/^[A-Z.\-]{1,10}$/.test(tk))return $('#cTk').focus();
+ const ven=$('#cVen').value;if(!ven)return $('#cVen').focus();
+ const b=$('#cGo');b.disabled=true;b.textContent='Calculando…';
+ let S=num($('#cS').value),iv=num($('#cIV').value),ema=$('#cEma').value,ind=null,src={S:'tu dato',iv:'tu bróker',ema:'tu dato'};
+ try{
+  const [q,i]=await Promise.all([S==null?getJSON('/api/precio?ticker='+encodeURIComponent(tk)):null,(iv==null||!ema)?getJSON('/api/indicadores?ticker='+encodeURIComponent(tk)):null]);
+  ind=i;
+  if(S==null&&q&&q.precio){S=q.precio;src.S='en vivo'}
+  if(S==null&&i&&i.cierre){S=i.cierre;src.S='último cierre'}
+  if(iv==null&&i&&i.volHistorica30){iv=i.volHistorica30*100;src.iv='estimada con la volatilidad de 30 días'}
+  if(!ema&&i&&i.ema200Sube!=null){ema=i.ema200Sube?'sube':'baja';src.ema='automática'}
+ }finally{b.disabled=false;b.textContent='Calcular'}
+ if(S==null||iv==null){$('#cNota').innerHTML='No pude traer los datos automáticos. Escribí el <b>precio de la acción</b> y la <b>IV</b> de tu bróker, y tocá Calcular de nuevo.';$('#cadTbl tbody').innerHTML='';$('#cInfo').innerHTML='';return}
+ const T=Math.max(1,days(today(),ven))/365,v=iv/100,st=paso(S),e200=ind&&ind.ema200;
+ const rows=[];for(let k=Math.floor(S/st)*st;k>=S*0.4;k=r2(k-st)){if(k<=0)break;const {p,delta}=bsPut(S,k,T,v*(1+0.18*Math.max(0,Math.log(S/k))));if(p<0.01)continue;
+  const dist=(k/S-1)*100,d=-delta,pr=r2(p);
+  const ok=ema==='baja'?dist<=-35&&pr/k*100>=1.5:(d>=0.15&&d<=0.20&&(!e200||k<e200));
+  rows.push({k,dist,d,pr,pp:pr/k*100,risk:pr*100/cfg.R,ok});}
+ cad={tk,ven,S,ema,rows};
+ $('#cInfo').innerHTML=[['Precio',nf(S)+' ('+src.S+')'],['IV',nf(iv,0)+' % ('+src.iv+')'],['EMA200',ema?(ema==='sube'?'subiendo ↑':'bajando ↓')+(e200?' · '+nf(e200):''):'sin dato'],['RSI',ind&&ind.rsi?nf(ind.rsi,0):'—'],['Días',String(Math.round(T*365))]].map(([a,c])=>'<span><b>'+esc(a)+':</b> '+esc(c)+'</span>').join('');
+ $('#cNota').innerHTML=(ema==='baja'?'<b>EMA200 bajando:</b> tu regla pide strike a −35 % o más y <b>1 contrato</b>. ':'En verde: delta entre 0,15 y 0,20 y debajo de la EMA200. ')+'Primas <b>estimadas</b>: confirmá en tu bróker antes de mandar la orden.';
+ $('#cadTbl tbody').innerHTML=rows.map((x,i)=>'<tr class="'+(x.ok?'ok':'')+'"><td><b>'+nf(x.k,x.k%1?1:0)+'</b>'+(x.ok?'<span class="tag">cumple</span>':'')+'</td><td>'+nf(x.dist,1)+' %</td><td>'+nf(x.d,2)+'</td><td>'+nf(x.pr)+'</td><td>'+nf(x.pp,1)+' %</td><td>'+nf(x.risk,1)+'R</td><td><button data-i="'+i+'">Usar</button></td></tr>').join('')||'<tr><td colspan="7" class="mut">Sin strikes con prima para ese vencimiento.</td></tr>';
+};
+$('#cadTbl').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b||!cad)return;const x=cad.rows[+b.dataset.i];
+ tab('nueva');$('#fTk').value=cad.tk;$('#fTipo').value='CSP';$('#fVen').value=cad.ven;$('#fK').value=x.k;$('#fN').value=1;$('#fPr').value=x.pr;$('#fSub').value=r2(cad.S);$('#fDel').value=r2(x.d);if(cad.ema)$('#fEma').value=cad.ema;
+ $('#fNew').dispatchEvent(new Event('input'));st('Cargado desde la cadena: revisá la prima real en tu bróker antes de guardar.');});
 
 /* boot */
 try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d){ops=d.ops||[];cfg={...cfg,...d.cfg}}}catch(e){}

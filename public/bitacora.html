@@ -324,7 +324,7 @@ function social(){
  const mes=new Date().toLocaleDateString('es-AR',{month:'long'});
  $('#social').value='Resultado de '+mes+' vendiendo opciones: '+Rs(rm)+' en '+mc.length+' operaciones cerradas ('+(mc.length?nf(w/mc.length*100,0):'0')+' % ganadoras).\n'+
   mc.slice(0,6).map(o=>'• '+o.tk+' '+(o.tipo==='CSP'?'put':'call')+': '+Rs(closedR(o))+' ('+nf((o.pr-o.ps)/o.pr*100,0)+' % de la prima)').join('\n')+
-  '\n1R = riesgo fijo por operación. Solo publico operaciones cerradas.\nContenido educativo, no es recomendación.';
+  '\n1R = riesgo fijo por operación. Solo publico operaciones cerradas.\nLo llevo con la bitácora gratis de Taller de Opciones: bit.ly/bitacora-puts\nContenido educativo, no es recomendación.';
 }
 
 /* storage */

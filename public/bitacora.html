@@ -255,9 +255,11 @@ const closedR=o=>(o.pr-o.ps)*100*o.n/cfg.R;
 const open=()=>ops.filter(o=>o.est==='abierta');
 const closed=()=>ops.filter(o=>o.est!=='abierta').sort((a,b)=>(b.fs||'').localeCompare(a.fs||''));
 
+const APAL=new Set('TQQQ SQQQ SOXL SOXS TNA TZA SPXL SPXS UPRO SPXU UDOW SDOW LABU LABD FAS FAZ TECL TECS FNGU FNGD NVDL NVDU NVDD TSLL TSLQ TSLZ AAPU AAPD AMZU AMZD GGLL GGLS MSFU METU CONL MSTU MSTZ BITX BITU SBIT ETHU YINN YANG UVXY SVXY SQQQ QLD SSO SDS PSQ SH DUST NUGT JNUG JDST ERX ERY GUSH DRIP BOIL KOLD UCO SCO TMF TMV'.split(' '));
 function rules(o,isNew){
  const c=calc(o),w=[];
  if(o.tipo==='CSP'&&c.gar>cfg.maxG)w.push(['','Garantía '+usd(c.gar)+' supera el máximo de '+usd(cfg.maxG)]);
+ if(o.tipo==='CSP'&&o.ema==='baja'&&APAL.has((o.tk||'').toUpperCase()))w.push(['','Regla: no se venden puts en ETFs apalancados o inversos con la EMA200 bajando']);
  if(o.tipo==='CSP'&&o.ema==='baja'){
   if(o.n>1)w.push(['','EMA200 bajando: la regla es 1 contrato como máximo']);
   if(c.dist!=null&&c.dist>-35)w.push(['','EMA200 bajando: el strike tiene que estar a −35 % o más (está a '+nf(c.dist,1)+' %)']);
@@ -433,11 +435,11 @@ $('#cGo').onclick=async()=>{
  const T=Math.max(1,days(today(),ven))/365,v=iv/100,st=paso(S),e200=ind&&ind.ema200;
  const rows=[];for(let k=Math.floor(S/st)*st;k>=S*0.4;k=r2(k-st)){if(k<=0)break;const {p,delta}=bsPut(S,k,T,v*(1+0.18*Math.max(0,Math.log(S/k))));if(p<0.01)continue;
   const dist=(k/S-1)*100,d=-delta,pr=r2(p);
-  const ok=ema==='baja'?dist<=-35&&pr/k*100>=1.5:(d>=0.15&&d<=0.20&&(!e200||k<e200));
+  const ok=(ema==='baja'&&APAL.has(tk))?false:ema==='baja'?dist<=-35&&pr/k*100>=1.5:(d>=0.15&&d<=0.20&&(!e200||k<e200));
   rows.push({k,dist,d,pr,pp:pr/k*100,risk:pr*100/cfg.R,ok});}
  cad={tk,ven,S,ema,rows};
  $('#cInfo').innerHTML=[['Precio',nf(S)+' ('+src.S+')'],['IV',nf(iv,0)+' % ('+src.iv+')'],['EMA200',ema?(ema==='sube'?'subiendo ↑':'bajando ↓')+(e200?' · '+nf(e200):''):'sin dato'],['RSI',ind&&ind.rsi?nf(ind.rsi,0):'—'],['Días',String(Math.round(T*365))]].map(([a,c])=>'<span><b>'+esc(a)+':</b> '+esc(c)+'</span>').join('');
- $('#cNota').innerHTML=(ema==='baja'?'<b>EMA200 bajando:</b> tu regla pide strike a −35 % o más y <b>1 contrato</b>. ':'En verde: delta entre 0,15 y 0,20 y debajo de la EMA200. ')+'Primas <b>estimadas</b>: confirmá en tu bróker antes de mandar la orden.';
+ $('#cNota').innerHTML=(ema==='baja'&&APAL.has(tk)?'<b>Regla:</b> no se venden puts en ETFs apalancados o inversos con la EMA200 bajando. Esta cadena es solo para mirar. ':'')+(ema==='baja'?'<b>EMA200 bajando:</b> tu regla pide strike a −35 % o más y <b>1 contrato</b>. ':'En verde: delta entre 0,15 y 0,20 y debajo de la EMA200. ')+'Primas <b>estimadas</b>: confirmá en tu bróker antes de mandar la orden.';
  $('#cadTbl tbody').innerHTML=rows.map((x,i)=>'<tr class="'+(x.ok?'ok':'')+'"><td><b>'+nf(x.k,x.k%1?1:0)+'</b>'+(x.ok?'<span class="tag">cumple</span>':'')+'</td><td>'+nf(x.dist,1)+' %</td><td>'+nf(x.d,2)+'</td><td>'+nf(x.pr)+'</td><td>'+nf(x.pp,1)+' %</td><td>'+nf(x.risk,1)+'R</td><td><button data-i="'+i+'">Usar</button></td></tr>').join('')||'<tr><td colspan="7" class="mut">Sin strikes con prima para ese vencimiento.</td></tr>';
 };
 $('#cadTbl').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b||!cad)return;const x=cad.rows[+b.dataset.i];

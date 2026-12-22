@@ -24,6 +24,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .pos{color:var(--pos)}.neg{color:var(--neg)}.mut{color:var(--mut)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+.pap{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;color:#06222e;background:#ffc35c;border-radius:6px;padding:2px 7px;vertical-align:middle}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
@@ -128,6 +129,7 @@ textarea{width:100%;padding:10px;min-height:80px}
    <div class="fs">
     <label class="f">Ticker<input id="fTk" required placeholder="SOXL" style="text-transform:uppercase"></label>
     <label class="f">Tipo<select id="fTipo"><option value="CSP">Put cubierto (CSP)</option><option value="CC">Call cubierto (CC)</option></select></label>
+    <label class="f">Modo<select id="fModo"><option value="real" selected>Real</option><option value="papel">Papel (práctica, no cuenta)</option></select></label>
     <label class="f">Sector o driver<input id="fDrv" placeholder="Semis, bitcoin…"></label>
     <label class="f">Fecha de venta<input id="fF" type="date"></label>
     <label class="f">Vencimiento<input id="fVen" type="date" required></label>
@@ -256,6 +258,7 @@ const open=()=>ops.filter(o=>o.est==='abierta');
 const closed=()=>ops.filter(o=>o.est!=='abierta').sort((a,b)=>(b.fs||'').localeCompare(a.fs||''));
 
 const APAL=new Set('TQQQ SQQQ SOXL SOXS TNA TZA SPXL SPXS UPRO SPXU UDOW SDOW LABU LABD FAS FAZ TECL TECS FNGU FNGD NVDL NVDU NVDD TSLL TSLQ TSLZ AAPU AAPD AMZU AMZD GGLL GGLS MSFU METU CONL MSTU MSTZ BITX BITU SBIT ETHU YINN YANG UVXY SVXY SQQQ QLD SSO SDS PSQ SH DUST NUGT JNUG JDST ERX ERY GUSH DRIP BOIL KOLD UCO SCO TMF TMV'.split(' '));
+const real=a=>a.filter(o=>!o.papel),pap=a=>a.filter(o=>o.papel);
 function rules(o,isNew){
  const c=calc(o),w=[];
  if(o.tipo==='CSP'&&c.gar>cfg.maxG)w.push(['','Garantía '+usd(c.gar)+' supera el máximo de '+usd(cfg.maxG)]);
@@ -265,11 +268,11 @@ function rules(o,isNew){
   if(c.dist!=null&&c.dist>-35)w.push(['','EMA200 bajando: el strike tiene que estar a −35 % o más (está a '+nf(c.dist,1)+' %)']);
  }
  if(o.del!=null&&o.ema==='sube'&&(o.del<0.15||o.del>0.20))w.push(['w','Delta '+nf(o.del,2)+' fuera de 0,15–0,20']);
- if(o.drv){const same=open().filter(x=>x.id!==o.id&&x.drv&&x.drv.trim().toLowerCase()===o.drv.trim().toLowerCase());
+ if(o.drv){const same=open().filter(x=>x.id!==o.id&&!!x.papel===!!o.papel&&x.drv&&x.drv.trim().toLowerCase()===o.drv.trim().toLowerCase());
   if(same.length)w.push(['','Mismo driver que '+same.map(x=>x.tk).join(', ')]);}
  if(isNew){
   if(o.tipo==='CSP'&&!o.ema)w.push(['w','Elegí si la EMA200 diaria sube o baja: cambia las reglas']);
-  const tot=open().reduce((s,x)=>s+calc(x).riskR,0)+c.riskR;
+  const tot=open().filter(x=>!!x.papel===!!o.papel).reduce((s,x)=>s+calc(x).riskR,0)+c.riskR;
   if(tot>cfg.maxR)w.push(['w','Con esta, el riesgo hasta el stop sería '+nf(tot,1)+'R (máximo '+nf(cfg.maxR,1)+'R)']);
   const h=new Date().getHours();
   if(h<16)w.push(['w','Antes de las 16:00: solo con orden límite DAY']);
@@ -289,7 +292,7 @@ const wl=w=>w.length?'<ul class="warns">'+w.map(([k,t])=>'<li class="'+k+'">'+es
 function card(o){
  const c=calc(o),r=openR(o),cap=o.act!=null?(o.pr-o.act)/o.pr*100:0;
  const pct=Math.max(0,Math.min(100,cap)),bad=cap<0;
- return '<article class="op" data-id="'+esc(o.id)+'"><h2><span>'+esc(o.tk)+' <span class="mut" style="font-size:16px">'+esc(o.tipo)+'</span></span><span class="num '+cls(r)+'">'+Rs(r)+'</span></h2>'+
+ return '<article class="op" data-id="'+esc(o.id)+'"><h2><span>'+esc(o.tk)+(o.papel?' <span class="pap">PAPEL</span>':'')+' <span class="mut" style="font-size:16px">'+esc(o.tipo)+'</span></span><span class="num '+cls(r)+'">'+Rs(r)+'</span></h2>'+
  '<p class="sub">'+o.n+'× '+nf(o.k,o.k%1?1:0)+(o.tipo==='CSP'?'P':'C')+' · vence '+fd(o.ven)+' ('+c.dte+' días)'+(o.drv?' · '+esc(o.drv):'')+'</p>'+
  '<div class="rows"><div><span class="mut">Prima</span><b>'+nf(o.pr)+'</b></div><div><span class="mut">Ahora</span><b>'+(o.act!=null?nf(o.act):'—')+'</b></div>'+
  '<div><span class="mut">Cierre 50 %</span><b>'+nf(c.gtc)+'</b></div><div><span class="mut">Stop ref.</span><b>'+nf(c.stop)+'</b></div>'+
@@ -303,7 +306,7 @@ function card(o){
 
 function render(){
  $('#pubMode').checked=!!cfg.pub;
- const op=open(),cl=closed(),m=today().slice(0,7);
+ const opA=open(),clA=closed(),op=real(opA),cl=real(clA),opP=pap(opA),clP=pap(clA),m=today().slice(0,7);
  const rm=cl.filter(o=>(o.fs||'').startsWith(m)).reduce((s,o)=>s+closedR(o),0);
  const rt=cl.reduce((s,o)=>s+closedR(o),0),ro=op.reduce((s,o)=>s+openR(o),0);
  const wins=cl.filter(o=>closedR(o)>0).length;
@@ -313,21 +316,21 @@ function render(){
  $('#kWin').textContent=cl.length?nf(wins/cl.length*100,0)+' %':'—';
  const risk=op.reduce((s,o)=>s+calc(o).riskR,0),gar=op.reduce((s,o)=>s+calc(o).gar,0);
  $('#rBar').style.width=Math.min(100,risk/cfg.maxR*100)+'%';
- $('#rTxt').textContent='Riesgo hasta el stop: '+nf(risk,1)+'R de '+nf(cfg.maxR,1)+'R máximo · '+op.length+' abiertas · garantía en uso '+usd(gar)+(risk>cfg.maxR?' · no abrir nuevas hasta cerrar alguna':'');
- $('#openList').innerHTML=op.length?op.sort((a,b)=>a.ven.localeCompare(b.ven)).map(card).join(''):'<div class="empty">No hay operaciones abiertas. Cargá una en "Nueva operación".</div>';
+ $('#rTxt').textContent='Riesgo hasta el stop: '+nf(risk,1)+'R de '+nf(cfg.maxR,1)+'R máximo · '+op.length+' abiertas · garantía en uso '+usd(gar)+(risk>cfg.maxR?' · no abrir nuevas hasta cerrar alguna':'')+(opP.length||clP.length?' · Papel: '+opP.length+' abiertas, '+Rs(clP.reduce((s,o)=>s+closedR(o),0))+' cerrado (práctica, no cuenta)':'');
+ $('#openList').innerHTML=opA.length?opA.sort((a,b)=>a.ven.localeCompare(b.ven)).map(card).join(''):'<div class="empty">No hay operaciones abiertas. Cargá una en "Nueva operación".</div>';
  const byM={};cl.forEach(o=>{const k=(o.fs||'').slice(0,7);byM[k]=(byM[k]||0)+closedR(o)});
  $('#months').innerHTML=Object.keys(byM).sort().reverse().map(k=>'<div><b class="'+cls(byM[k])+'">'+Rs(byM[k])+'</b>'+(k?pd(k+'-01').toLocaleDateString('es-AR',{month:'long',year:'numeric'}):'sin fecha')+'</div>').join('');
- $('#closedList').innerHTML=cl.length?cl.map(o=>{const r=closedR(o);return '<tr data-id="'+esc(o.id)+'"><td><b>'+esc(o.tk)+'</b>'+(o.est==='asignada'?' <span class="mut">asignada</span>':'')+'</td><td>'+o.n+'× '+nf(o.k,o.k%1?1:0)+(o.tipo==='CSP'?'P':'C')+' '+fd(o.ven)+'</td><td>'+fd(o.f)+'</td><td>'+fd(o.fs)+'</td><td class="n">'+nf(o.pr)+' → '+nf(o.ps)+'</td><td class="n '+cls(r)+'"><b>'+Rs(r)+'</b> ('+nf((o.pr-o.ps)/o.pr*100,0)+' %)</td><td class="n">'+(o.f&&o.fs?days(o.f,o.fs):'—')+'</td><td><button data-a="reopen">Reabrir</button></td></tr>'}).join(''):'<tr><td colspan="8" class="mut">Todavía no hay operaciones cerradas.</td></tr>';
+ $('#closedList').innerHTML=clA.length?clA.map(o=>{const r=closedR(o);return '<tr data-id="'+esc(o.id)+'"><td><b>'+esc(o.tk)+'</b>'+(o.papel?' <span class="pap">PAPEL</span>':'')+(o.est==='asignada'?' <span class="mut">asignada</span>':'')+'</td><td>'+o.n+'× '+nf(o.k,o.k%1?1:0)+(o.tipo==='CSP'?'P':'C')+' '+fd(o.ven)+'</td><td>'+fd(o.f)+'</td><td>'+fd(o.fs)+'</td><td class="n">'+nf(o.pr)+' → '+nf(o.ps)+'</td><td class="n '+cls(r)+'"><b>'+Rs(r)+'</b> ('+nf((o.pr-o.ps)/o.pr*100,0)+' %)</td><td class="n">'+(o.f&&o.fs?days(o.f,o.fs):'—')+'</td><td><button data-a="reopen">Reabrir</button></td></tr>'}).join(''):'<tr><td colspan="8" class="mut">Todavía no hay operaciones cerradas.</td></tr>';
  social();
 }
 
 function social(){
- const cl=closed(),m=today().slice(0,7),mc=cl.filter(o=>(o.fs||'').startsWith(m));
+ const cl=real(closed()),mp=pap(closed()).filter(o=>(o.fs||'').startsWith(today().slice(0,7))),m=today().slice(0,7),mc=cl.filter(o=>(o.fs||'').startsWith(m));
  const rm=mc.reduce((s,o)=>s+closedR(o),0),w=mc.filter(o=>closedR(o)>0).length;
  const mes=new Date().toLocaleDateString('es-AR',{month:'long'});
  $('#social').value='Resultado de '+mes+' vendiendo opciones: '+Rs(rm)+' en '+mc.length+' operaciones cerradas ('+(mc.length?nf(w/mc.length*100,0):'0')+' % ganadoras).\n'+
   mc.slice(0,6).map(o=>'• '+o.tk+' '+(o.tipo==='CSP'?'put':'call')+': '+Rs(closedR(o))+' ('+nf((o.pr-o.ps)/o.pr*100,0)+' % de la prima)').join('\n')+
-  '\n1R = riesgo fijo por operación. Solo publico operaciones cerradas.\nLo llevo con la bitácora gratis de Taller de Opciones: bit.ly/bitacora-puts\nContenido educativo, no es recomendación.';
+  (mp.length?'\nPráctica en papel (no cuenta en el resultado): '+Rs(mp.reduce((s,o)=>s+closedR(o),0))+' en '+mp.length+' operaciones.':'')+'\n1R = riesgo fijo por operación. Solo publico operaciones cerradas.\nLo llevo con la bitácora gratis de Taller de Opciones: bit.ly/bitacora-puts\nContenido educativo, no es recomendación.';
 }
 
 /* storage */
@@ -380,7 +383,7 @@ $('#closedList').addEventListener('click',e=>{const b=e.target.closest('button[d
 /* new form */
 $('#chks').innerHTML=STEPS.map((s,i)=>'<label class="chk"><input type="checkbox" id="c'+(i+1)+'"><span><b>'+(i+1)+'.</b> '+esc(s)+'</span></label>').join('');
 $('#fF').value=today();
-function draft(){return {tk:$('#fTk').value.trim().toUpperCase(),tipo:$('#fTipo').value,drv:$('#fDrv').value.trim(),f:$('#fF').value||today(),ven:$('#fVen').value,
+function draft(){return {tk:$('#fTk').value.trim().toUpperCase(),tipo:$('#fTipo').value,papel:$('#fModo').value==='papel',drv:$('#fDrv').value.trim(),f:$('#fF').value||today(),ven:$('#fVen').value,
  k:num($('#fK').value),n:num($('#fN').value)||1,pr:num($('#fPr').value),sub:num($('#fSub').value),del:num($('#fDel').value),ema:$('#fEma').value,
  chk:STEPS.map((_,i)=>$('#c'+(i+1)).checked),nota:$('#fNota').value.trim()}}
 function preview(){

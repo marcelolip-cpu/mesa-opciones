@@ -347,7 +347,7 @@ async function remove(id){
 async function saveCfg(){render();lsSave();if(db)try{await db.doc('cfg/main').set(cfg)}catch(e){}}
 const st=t=>{$('#st').textContent=t};
 /* contador anónimo: cada acción cuenta como una visita a /evento/... en Vercel Analytics (sin datos personales ni de operaciones) */
-const ev=n=>{try{window.va('pageview',{route:'/evento/'+n,path:'/evento/'+n})}catch(e){}};
+const ev=n=>{try{const f=document.createElement('iframe');f.src='/evento/'+n;f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:absolute;width:1px;height:1px;border:0;left:-9999px';document.body.appendChild(f);setTimeout(()=>f.remove(),15000)}catch(e){}};
 window.addEventListener('appinstalled',()=>ev('instalada'));
 
 /* tabs */

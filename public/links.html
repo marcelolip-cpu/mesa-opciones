@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taller de Opciones · ¿Pasa o no pasa?</title>
+<meta name="description" content="Vender opciones con reglas. Checklist de 7 pasos gratis, una acción por día en Telegram y la bitácora gratis para vender puts.">
+<meta property="og:title" content="Taller de Opciones · ¿Pasa o no pasa?">
+<meta property="og:description" content="Checklist de 7 pasos, una acción por día en Telegram y la bitácora gratis para vender puts.">
+<meta property="og:image" content="https://mesa-opciones.vercel.app/bitacora-512.png">
+<meta name="theme-color" content="#06222e">
+<link rel="icon" href="/bitacora-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#06222e;color:#dff1f7;font:16px/1.5 Inter,system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:480px;padding:40px 20px 32px}
+.brand{display:flex;align-items:center;gap:10px;color:#8fb3c0;font:700 13px/1 "Space Grotesk",sans-serif;letter-spacing:.08em}
+.brand i{width:10px;height:10px;border-radius:50%;background:#ff2e7e}
+h1{font:700 34px/1.08 "Space Grotesk",sans-serif;margin:18px 0 10px}
+h1 b{color:#ffc35c}
+p.lead{color:#8fb3c0;margin:0 0 28px}
+a.btn{display:block;text-decoration:none;color:inherit;background:#0c3242;border:1px solid #1b4a5b;border-radius:18px;padding:18px 20px;margin:0 0 14px;transition:transform .12s,border-color .12s}
+a.btn:hover,a.btn:focus-visible{border-color:#ff2e7e;transform:translateY(-2px);outline:none}
+a.btn.main{background:#ff2e7e;border-color:#ff2e7e;color:#fff}
+.t{font:700 20px/1.2 "Space Grotesk",sans-serif;display:flex;justify-content:space-between;gap:12px}
+.d{font-size:14px;color:#8fb3c0;margin-top:6px}
+a.main .d{color:#ffe0ec}
+.step{font:700 12px/1 "Space Grotesk",sans-serif;letter-spacing:.08em;color:#ffc35c;margin:22px 0 8px}
+footer{color:#8fb3c0;font-size:12px;text-align:center;margin-top:28px}
+@media (prefers-reduced-motion:reduce){a.btn{transition:none}}
+</style>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<main>
+  <div class="brand"><i></i>TALLER DE OPCIONES</div>
+  <h1>Vender opciones con reglas. <b>¿Pasa o no pasa?</b></h1>
+  <p class="lead">Cada acción pasa por el mismo filtro de 7 pasos antes de vender un put. Sin adivinar, sin señales.</p>
+
+  <div class="step">1 · EMPIEZA AQUÍ</div>
+  <a class="btn main" href="/checklist.pdf" data-ev="link-checklist">
+    <div class="t"><span>📋 Checklist de 7 pasos</span><span>→</span></div>
+    <div class="d">Gratis, en PDF. Los 7 pasos antes de vender un put.</div>
+  </a>
+
+  <div class="step">2 · TODOS LOS DÍAS</div>
+  <a class="btn" href="https://t.me/talleropciones" data-ev="link-telegram">
+    <div class="t"><span>📲 Canal de Telegram</span><span>→</span></div>
+    <div class="d">Una acción por día pasa por el filtro, y el resumen de cada semana.</div>
+  </a>
+
+  <div class="step">3 · CUANDO VENDAS TU PRIMER PUT</div>
+  <a class="btn" href="/bitacora" data-ev="link-bitacora">
+    <div class="t"><span>📒 Bitácora gratis</span><span>→</span></div>
+    <div class="d">Revisa los 7 pasos por ti, calcula el cierre al 50 % y tus resultados en R. Sin registro: tus datos quedan en tu celular.</div>
+  </a>
+
+  <footer>Contenido educativo, no es recomendación de inversión.</footer>
+</main>
+<script>
+/* contador anónimo de clics: cada botón cuenta como una visita a /evento/... en Vercel Analytics */
+document.querySelectorAll('a[data-ev]').forEach(a=>a.addEventListener('click',()=>{try{const f=document.createElement('iframe');f.src='/evento/'+a.dataset.ev;f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:absolute;width:1px;height:1px;border:0;left:-9999px';document.body.appendChild(f)}catch(e){}}));
+</script>
+</body>
+</html>

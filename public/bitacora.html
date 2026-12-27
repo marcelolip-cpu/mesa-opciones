@@ -395,7 +395,7 @@ function preview(){
  '<div><span class="mut">Distancia</span><b>'+(c.dist!=null?nf(c.dist,1)+' %':'—')+'</b></div><div><span class="mut">Prima</span><b>'+nf(c.pp,1)+' %</b></div>'+
  '<div><span class="mut">Anualizada</span><b>'+nf(c.anual,0)+' %</b></div><div><span class="mut">Días</span><b>'+c.dte+'</b></div>'+
  '<div><span class="mut">GTC 50 %</span><b>'+nf(c.gtc)+'</b></div><div><span class="mut">Stop ref.</span><b>'+nf(c.stop)+'</b></div></div>'+
- '<p style="margin:12px 0 0;font-size:14px"><b>Filtro: '+ok+'/7</b>'+(ok<7?' <span class="neg">· faltan '+(7-ok)+' pasos</span>':' <span class="pos">· pasa</span>')+'</p>'+
+ '<p style="margin:12px 0 0;font-size:14px"><b>Filtro: '+ok+'/7</b>'+(ok<7?' <span class="neg">· '+(7-ok===1?'falta 1 paso: no pasa':'faltan '+(7-ok)+' pasos: no pasa')+'</span>':' <span class="pos">· pasa</span>')+'</p>'+
  wl(rules(o,true));
 }
 $('#fNew').addEventListener('input',preview);
